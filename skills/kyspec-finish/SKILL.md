@@ -41,7 +41,10 @@ spec, with its rationale and the alternative it rejected. An override of prior a
 D-id, requirement or principle it amends. A decision that only governed the work (sequencing, a
 spike) is dropped. Then grep the repository for the change's path and its bare name
 (`changes/<name>`, `<name>`) and repoint every code comment, test or doc citing it to the D-id
-or the spec section.
+or the spec section. Never edit a file whose bytes are pinned once applied or published, such as
+a database migration under any `migrations/` directory or anything else checked by checksum: its
+citation stays as written, because changing one byte of an applied migration fails every deploy
+after it.
 
 ## 4. Retire the idea
 
