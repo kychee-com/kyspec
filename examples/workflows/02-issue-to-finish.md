@@ -64,9 +64,9 @@ The agent starts a subagent with only this:
 
 The verifier lists its scope first, three scenarios from the spec, then exercises each against
 the live site. Archiving passes. Archiving twice passes. Unarchiving fails: the book comes back
-as `to-read` when it was `reading`. It appends cycle 1 with what it observed, adds one unchecked
-task naming the requirement, fixes nothing, and commits. Verdict: fail. It names
-`/kyspec-implement archive-a-book`.
+as `to-read` when it was `reading`. That is a THEN in scope not met, so it adds one unchecked
+task naming the requirement and pushes it at once, fixes nothing, then appends cycle 1 with what
+it did and observed, and commits. Verdict: fail. It names `/kyspec-implement archive-a-book`.
 
 [04. Verify fails](04-verify-fails.md) continues from here. The finish is below, for when cycle
 2 passes.
@@ -83,7 +83,9 @@ task naming the requirement, fixes nothing, and commits. Verdict: fail. It names
    `D-reading-list-3` and `-4` there and finds nothing left to fold. `grep -rn
    "archive-a-book"` finds no code citing the change.
 4. **Idea retired.** No idea file reads `adopted — changes/archive-a-book.md`; nothing to do.
-5. **Loop closed.** The commit message carries `Closes lantern#12`. No bug was left over to file, and no room is declared.
+5. **Loop closed.** The commit message carries `Closes lantern#12` and `Refs lantern#14`, the
+   issue cycle 2 filed for what it saw beside the change. Nothing else was left to file, and no
+   room is declared.
 
 Then `git rm changes/archive-a-book.md` and push. Every lasting thing it held is already in
 the spec, so the finishing commit is the delete:

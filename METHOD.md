@@ -248,8 +248,9 @@ worth thinking about) or `moved — owner/repo#N` (a chore).
 compacted: ticked and struck tasks leave the file, their evidence in the message of the commit
 that removes them (principle 6); Decisions keeps only those not yet in a spec, so its pointer
 lines go; Specs keeps its
-pointer lines, which name what verify checks; Verification keeps the CI and release lines and the latest
-cycle. `git log -- <change>` is the history, so an open change reads as what is left.
+pointer lines, which name what verify checks; Verification keeps the CI and release lines, the latest
+cycle, whose `Kept:` line carries the earlier passes, and the `In doubt` lines written since it ("Verify").
+`git log -- <change>` is the history, so an open change reads as what is left.
 
 **Surface review.** Required when the product declares a surface review and the diff touches
 its paths. The declared review skill reads the diff, using the declared documents as its
@@ -265,7 +266,8 @@ path without changing user-visible behavior, says `Surface review: N/A — <reas
 concrete reason.
 
 **Verification.** kyspec-implement records the CI run for the pushed commit and the deploy
-or publish result with its live check, or `Release: none — <reason>`. This is followed by the
+or publish result with its live check, or `Release: none — <reason>`, and, with a fix that follows
+a verify cycle, what the fix puts in doubt ("The loop"). This is followed by the
 verify cycles ("Verify"), preceded by `Verify budget: N — <reason>` when the change needs
 other than the default five, or by `Verify: skipped — <reason>` when no user-facing flow
 changed. kyspec-implement writes the skip line.
@@ -287,11 +289,25 @@ The verifier follows these rules:
   kind of user with no identity yet makes one first and records it; it is never blocked for
   want of one.
 - **Record observations.** Append a dated cycle to Verification. List its scope one
-  requirement per line, record `pass`, `fail`, or `blocked` for each item with what was
-  observed, and give a verdict.
-- **Send failures back to implementation.** A failure adds unchecked tasks for
-  kyspec-implement; an item blocked on a person, a date or a release adds its task with the
-  waiting marker. The next release gets a new verification cycle.
+  requirement per line, record `pass`, `fail`, or `blocked` for each item with what was done
+  and what was observed, written so it can be done again (the command, the address, the
+  input), and give a verdict.
+- **Sort each finding when it is found,** alone, on two questions: whose it is (a THEN in
+  scope is not met, or it is beside the change) and how bad (it harms users now; a THEN is
+  not met; a THEN is met with a rough edge). Only an unmet THEN in scope fails an item. A
+  rough edge on a THEN that holds, such as a doubled word, a gap or a wording, never does,
+  and neither does anything beside the change.
+- **Send failures back to implementation.** A failure adds an unchecked task for
+  kyspec-implement, committed and pushed as soon as it is seen, before the next item; an
+  item blocked on a person, a date or a release adds its task with the waiting marker.
+- **File what leaves the change.** A rough edge, or a fault beside the change, is filed at
+  once where the repository tracks issues, after a search for an open issue that already
+  covers it: what was seen, where, what was expected. The cycle's `Beside:` line names the
+  issue. It adds no task and stays outside the verdict.
+- **Name harm first.** A fault that harms users now (a crash, something shown to someone who
+  may not see it, lost data, money moved wrongly) opens its task or its issue with `Harm:`,
+  in scope or beside. The coordination room is told at high importance when one is declared,
+  and the driving thread works it before anything else.
 - **Name what cannot be reached.** A scenario no user can reach by ordinary means, such as
   fault injection or a paid plan bought only for the test, is named out of reach and stays
   outside the verdict. Finish strikes it or moves it to an idea unless a test covers it.
@@ -299,13 +315,26 @@ The verifier follows these rules:
   what the verification creates.
 
 **The loop.** The thread that ran kyspec-implement drives verification. It starts the verifier
-as a fresh agent given only the change name, reads the cycle from the change file (never from
-the agent's summary alone), works the tasks a failure added, releases, and starts the next
-verifier, which reads the earlier cycles and runs the whole scope again, never only the failed
-item. The loop ends on the first of three:
+as a fresh agent given only the change name, and reads the cycle from the change file (never
+from the agent's summary alone). It does not wait for the cycle to end: it works each failure
+as the verifier pushes its task, and releases. With each fix's release evidence it writes what
+the fix puts in doubt: `In doubt after cycle <n>: <requirements or items> — <why>`, naming
+`the whole change` when the fix reaches that far and `nothing more` when it reaches only what
+failed. The verifier takes the builder's word and never reads the diff. A release that
+follows a cycle with no such line puts the whole change in doubt.
 
-1. **Pass.** Every in-scope item passes; kyspec-finish follows.
-2. **No progress.** A cycle fails the same item with the same observation as the cycle before.
+**A pass is kept.** The first cycle checks every requirement in scope and is the only one that
+explores: it chooses the inputs. Each later cycle has in scope the items that failed or were
+blocked in the cycle before and what the fixes since put in doubt. It does again what the
+earlier cycle wrote for each and tries nothing else. Every other item is kept: the cycle's
+`Kept:` line names it with the cycle and the deploy of its pass. An item observed on a later
+deploy than the cycle names says which. The verdict is `pass` when every item in scope passes
+and every other item is kept.
+
+The loop ends on the first of three:
+
+1. **Pass.** Every item passes or is kept; kyspec-finish follows.
+2. **No progress.** An item fails with the same observation as the last time it was checked.
    The fix did not take, so the diagnosis is wrong, not the code, and a person decides.
 3. **The budget.** Five cycles, unless the change's Verification says
    `Verify budget: N — <reason>` before its first cycle. A cycle count, never a clock: the
@@ -332,9 +361,10 @@ kyspec-finish takes five steps before deleting the change:
    Repoint every code comment, test or doc that cites the change's path to the relevant id.
 4. **Idea retired:** move any lasting context into the spec's Purpose and delete the idea
    file.
-5. **Loop closed:** close the issues named by the change through the commit message, file
-   every bug the change recorded and left unfixed as a GitHub issue (none is lost with the
-   deleted change file), and announce in the coordination room if one is declared.
+5. **Loop closed:** close the issues named by the change through the commit message, name
+   there the issues its verify cycles filed, file any bug the change still records unfiled
+   as an issue (none is lost with the deleted change file), and announce in the coordination
+   room if one is declared.
 
 Then `git rm` the change in the same commit as the spec edits and push. Git holds the history.
 There is no archive directory or date-prefixed change; the layout gate refuses both.

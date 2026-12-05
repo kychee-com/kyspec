@@ -47,6 +47,10 @@ no-change-file line (method "A change"), just do the work. Read the whole change
    this diff still needs once pushed (each one says what it ships; a deploy that already ran on
    the push is evidence, not a step to repeat). Record the release evidence under Verification:
    the deploy run and its live check, the published version, or `Release: none — <reason>`.
+   For a fix that follows a verify cycle, write with it what the fix puts in doubt (method "The
+   loop"): `In doubt after cycle <n>: <requirements or items> — <why>`, `the whole change` when
+   the fix reaches that far, `nothing more` when it reaches only what failed. Without the line
+   the next cycle checks the whole change again.
 7. **Report to the room,** only if `AGENTS.md` declares one: done or paused, and what is next;
    release the claim.
 
@@ -55,17 +59,21 @@ no-change-file line (method "A change"), just do the work. Read the whole change
 **Compact the change** (method "What an open change holds") in the last commit of the run:
 ticked and struck tasks leave the file, their evidence in that commit's message; Decisions keeps
 only what is not yet in a spec, so the pointer lines step 2 left go too; Specs keeps its
-pointers; Verification keeps the CI and release lines and the latest cycle (finish reads them). Then
-name the next step:
+pointers; Verification keeps the CI and release lines, the latest cycle and the `In doubt` lines
+written since it (finish and the next verifier read them). Then name the next step:
 
 - `/kyspec-verify <name>` when the change touched a user-facing flow (the declared surface, or
   any UI flow). It must run in a fresh thread that did not write the code, so in a one-thread
   chain start it as a fresh agent (a subagent or new session given only the change name),
-  never inline. This thread drives the loop (method "Verify"): read the cycle from the change
-  file, work the tasks it added, release, and start the next fresh verifier, until a cycle
-  passes, a cycle makes no progress (the same item fails with the same observation as the
-  cycle before), or the budget is spent (five cycles, or the `Verify budget` line under
-  Verification). At a stop short of pass, leave the tasks unchecked, write
+  never inline. This thread drives the loop (method "Verify"): while the verifier runs, fetch
+  the change file and work each failure as its task is pushed, one opening with `Harm:` first;
+  release, and write what the fix puts in doubt (step 6). Read the finished cycle from the
+  change file, then start the next fresh verifier, which checks what failed and what is in
+  doubt and keeps every other pass, until a cycle passes, an item makes no progress (it fails
+  with the same observation as the last time it was checked), or the budget is spent (five
+  cycles, or the `Verify budget` line under Verification). An issue a cycle's `Beside:` line
+  names is not this change's work, unless it opens with `Harm:`: that one is fixed at once, as
+  a commit of its own. At a stop short of pass, leave the tasks unchecked, write
   `Verify stopped after cycle N — <what remains>` under Verification, and tell the user (and
   the room at high importance, if one is declared).
 - Otherwise write `Verify: skipped — <reason>` under Verification and name

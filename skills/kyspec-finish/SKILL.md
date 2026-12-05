@@ -18,8 +18,8 @@ No task is open. A task still in the file is ticked with evidence, or struck as 
 naming its decision, "moved" naming the idea file or issue it went to (which exists), or
 "skipped by <name>" with the reason; compacted tasks are in git.
 `## Verification` holds a green CI run for the pushed code, release evidence (or
-`Release: none — <reason>`), and either a verify cycle whose verdict is `pass` or
-`Verify: skipped — <reason>`. If anything is missing, stop: name it and the step that supplies
+`Release: none — <reason>`), and either a latest verify cycle whose verdict is `pass` (its
+`Kept:` line stands for the passes of earlier cycles) or `Verify: skipped — <reason>`. If anything is missing, stop: name it and the step that supplies
 it (kyspec-implement or kyspec-verify). Nothing is deleted.
 
 ## 2. Settle Specs
@@ -54,12 +54,14 @@ and not yet in the spec goes into that spec's Purpose. Then delete the idea file
 ## 5. Close the loop outside
 
 The finishing commit's message closes the issues the change's `Source:` line or Why names
-(`Closes owner/repo#N`). Every bug the change file records and leaves unfixed (a verify cycle's
-"seen, outside this scope", a defect noted under Verification or in a task) is filed as a GitHub
-issue in the repository before the delete, after a search for an open one that already covers
-it: what was seen, where, what was expected, and what was left behind. Name each issue in the
-finishing commit's message (`Refs owner/repo#N`), since the change file that recorded the bug
-is deleted. If `AGENTS.md` declares a coordination room, tell it the change finished, which
+(`Closes owner/repo#N`). A verify cycle files what it sees beside the change when it sees it
+and names the issue on its `Beside:` line (method "Verify"); read those lines in the change's
+history (`git log -p -- <change>`), since compaction keeps only the latest cycle. Every bug the
+change file still records unfiled (a defect noted under Verification or in a task) is filed as
+an issue where the repository tracks them before the delete, after a search for an open one
+that already covers it: what was seen, where, what was expected, and what was left behind. Name
+each issue, the cycles' and these, in the finishing commit's message (`Refs owner/repo#N`),
+since the change file that recorded them is deleted. If `AGENTS.md` declares a coordination room, tell it the change finished, which
 specs it moved and the issues it filed.
 
 ## Delete

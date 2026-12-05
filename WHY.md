@@ -57,7 +57,11 @@ For every changed user-facing flow, Kyspec requires a verifier in a fresh thread
 
 The verifier reads the change's Why and Specs, along with the specs they name. It uses what the user can use: the released app, or public documentation and published clients for a developer-facing product. It checks production or a deployed branch. It never reads the implementation diff.
 
-For each requirement, it records what it observed and whether the result passed, failed, or was blocked. Failures become tasks for the builder. The builder fixes and releases; a new verification cycle checks the result, up to a budget of five cycles by default, and the loop stops early when a cycle makes no progress.
+For each requirement, it records what it observed and whether the result passed, failed, or was blocked. It sorts each finding as it sees it. A requirement that is not met becomes a task for the builder at once, while the verifier goes on. A fault that is not this change's, or a rough edge on a requirement that is met, becomes an issue at once and does not hold the change.
+
+The builder fixes, releases, and says what the fix puts in doubt. The next cycle checks what failed and what is in doubt, and keeps every other pass: it does not run the whole scope again, and only the first cycle chooses new inputs. The budget is five cycles by default, and the loop stops early when an item makes no progress.
+
+We ran the whole scope after every fix at first. Most of each cycle then confirmed what had already held, and where a product's behavior varies from one run to the next, a whole pass was a new draw of every item at once, so loops rarely ended.
 
 This matters because a builder can carry the same mistaken interpretation into the implementation and its tests. A fresh thread starts from the requirement and has to demonstrate the behavior through the product.
 
