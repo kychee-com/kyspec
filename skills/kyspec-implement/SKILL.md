@@ -59,8 +59,9 @@ no-change-file line (method "A change"), just do the work. Read the whole change
 **Compact the change** (method "What an open change holds") in the last commit of the run:
 ticked and struck tasks leave the file, their evidence in that commit's message; Decisions keeps
 only what is not yet in a spec, so the pointer lines step 2 left go too; Specs keeps its
-pointers; Verification keeps the CI and release lines, the latest cycle and the `In doubt` lines
-written since it (finish and the next verifier read them). Then name the next step:
+pointers; Verification keeps the CI and release lines, the latest cycle, the `In doubt` lines
+written since it, and each earlier cycle its `Kept:` line names, cut to that cycle's first line
+and the lines of those items (finish and the next verifier read them). Then name the next step:
 
 - `/kyspec-verify <name>` when the change touched a user-facing flow (the declared surface, or
   any UI flow). It must run in a fresh thread that did not write the code, so in a one-thread

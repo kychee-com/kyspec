@@ -249,7 +249,8 @@ compacted: ticked and struck tasks leave the file, their evidence in the message
 that removes them (principle 6); Decisions keeps only those not yet in a spec, so its pointer
 lines go; Specs keeps its
 pointer lines, which name what verify checks; Verification keeps the CI and release lines, the latest
-cycle, whose `Kept:` line carries the earlier passes, and the `In doubt` lines written since it ("Verify").
+cycle, the `In doubt` lines written since it, and each earlier cycle its `Kept:` line names, cut to
+that cycle's first line and the lines of those items, so a kept check can be done again ("Verify").
 `git log -- <change>` is the history, so an open change reads as what is left.
 
 **Surface review.** Required when the product declares a surface review and the diff touches
@@ -325,8 +326,9 @@ follows a cycle with no such line puts the whole change in doubt.
 
 **A pass is kept.** The first cycle checks every requirement in scope and is the only one that
 explores: it chooses the inputs. Each later cycle has in scope the items that failed or were
-blocked in the cycle before and what the fixes since put in doubt. It does again what the
-earlier cycle wrote for each and tries nothing else. Every other item is kept: the cycle's
+blocked in the cycle before and what the fixes since put in doubt. It does again what each
+item's last check wrote, which the change still holds ("What an open change holds"), and tries
+nothing else. Every other item is kept: the cycle's
 `Kept:` line names it with the cycle and the deploy of its pass. An item observed on a later
 deploy than the cycle names says which. The verdict is `pass` when every item in scope passes
 and every other item is kept.

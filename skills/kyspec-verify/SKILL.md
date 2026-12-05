@@ -42,8 +42,8 @@ no commits, no source.
    names, never a local build. For each scenario, do the WHEN, observe the THEN, and keep what
    you did and what you saw, written so the next cycle can do it again (the command and its
    output, the URL and the response, the screen and the input). The first cycle chooses its
-   inputs. A later cycle does again what the earlier cycle wrote for the item and tries nothing
-   else. An item observed after a release that landed during the cycle names that deploy. A
+   inputs. A later cycle does again what the item's last check wrote, in the cycle before or in
+   the cycle its `Kept:` line named (the change keeps those lines), and tries nothing else. An item observed after a release that landed during the cycle names that deploy. A
    scenario in reach that you could not exercise this time is `blocked — <why>`, never a pass.
 4. **Sort each finding as you see it,** alone (method "Verify"). Fix nothing here.
    - A THEN in scope is not met: the item is `fail`. Add one unchecked task under `## Tasks`

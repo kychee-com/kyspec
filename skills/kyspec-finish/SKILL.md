@@ -56,7 +56,7 @@ and not yet in the spec goes into that spec's Purpose. Then delete the idea file
 The finishing commit's message closes the issues the change's `Source:` line or Why names
 (`Closes owner/repo#N`). A verify cycle files what it sees beside the change when it sees it
 and names the issue on its `Beside:` line (method "Verify"); read those lines in the change's
-history (`git log -p -- <change>`), since compaction keeps only the latest cycle. Every bug the
+history (`git log -p -- <change>`), since compaction cuts the earlier cycles down. Every bug the
 change file still records unfiled (a defect noted under Verification or in a task) is filed as
 an issue where the repository tracks them before the delete, after a search for an open one
 that already covers it: what was seen, where, what was expected, and what was left behind. Name
