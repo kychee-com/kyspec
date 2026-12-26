@@ -79,6 +79,8 @@ The same reasoning keeps the open change small and legible. A blocked task names
 
 The next plan must search the relevant principles, requirements, decision IDs, and ideas before making its own decisions. It marks relevant prior art `keep` or `override`, and explains each override.
 
+A decision that changes is rewritten under its id, and one that governs nothing any more is deleted. Kept beside what replaced them, old decisions outgrow the reader: a spec that no session can read whole is a spec nobody reads, so each spec is held to 60 KB.
+
 This gives a later agent both the current rule and a reason to respect it. Changing direction remains possible; silently rediscovering or contradicting an existing decision becomes a reviewable defect.
 
 ### 4. Completed plans leave the working tree
@@ -153,7 +155,7 @@ The method depends on doing that transfer properly. The finish workflow and the 
 
 ### Does CI enforce the entire method?
 
-The bundled `check-layout.mjs` enforces layout: the permitted change shape and sections, idea status lines, and the rules against archives and date-prefixed changes.
+The bundled `check-layout.mjs` enforces layout: the permitted change shape and sections, idea status lines, the rules against archives and date-prefixed changes, and each spec's budget of 60 KB.
 
 The reviewer and the finish workflow judge whether requirements are implemented, evidence is adequate, and continuing decisions have been preserved. A layout check cannot by itself establish those facts.
 

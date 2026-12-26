@@ -26,11 +26,15 @@ work itself.
    govern.** A decision lives in its spec's Design notes under a stable id of the form
    `D-<capability>-N`, from the commit that ships the code it governs. Code, tests and gates
    cite that id. The rationale is in the spec while the change is open and after it is
-   deleted.
+   deleted. A decision that changes is rewritten under its id, so one note says what holds,
+   and one that no longer governs code is deleted: git keeps it. A note records a choice
+   between alternatives. What a fix found, a cause or a measurement, belongs to its commit
+   message and its test.
 
 4. **Write only what will be read again.** Every artifact names its reader: a future
    session, CI, or code. Ask "who reads this next month?" An artifact with no answer is not
-   written.
+   written. A spec is read whole by the session that changes its capability, so it keeps to
+   a budget ("Three tiers").
 
 5. **One change, one unit, deleted when done.** A change carries Why, Specs, Prior art,
    Decisions, Tasks, Surface review and Verification. Keep its scope small enough to finish.
@@ -81,6 +85,17 @@ with attachments, such as fixtures or manifests, uses a directory instead:
 Write specs in the present tense. Requirements have stable names and WHEN/THEN scenarios.
 Design notes hold decisions under `D-<capability>-N` ids, with their rationale and citations
 to the tier-1 principles they apply. A spec cites a tier-1 rule instead of restating it.
+
+A decision is rewritten where it stands (principle 3). A change that alters a decision the
+spec holds rewrites that note under its id, and adds no note that amends another. A commit
+that fixes a fault and chooses nothing writes no note.
+
+A spec is at most 60 KB (60,000 bytes), so a session reads the whole of it before changing
+the capability. A spec that would pass the budget is cut to what the system does now, or its
+capability is divided in two. A spec already over the budget when a repository adopts the
+rule is listed in `specs/over-budget.json`, an object of its path under `specs/` to its size
+in bytes. That size is its ceiling: a push that adds to the spec cuts as much, the line goes
+in the push that brings the spec within the budget, and the list only shrinks.
 
 **Tier 3: ideas.** Each idea has one file, `ideas/<name>.md`. Its first line is
 `status: seed | explored | parked | rejected | adopted`; any other first line fails the
@@ -393,6 +408,7 @@ cites the section it enforces.
 | "A change" (one file or `<name>/<name>.md`; the seven sections, in order; the waiting markers' forms and place) | `check-layout.mjs` |
 | "Finishing a change" (no archive directory, no date-prefixed change) | `check-layout.mjs` |
 | "Three tiers" (an idea's first line is its status; a waiting marker opening a list item has the form "A change" gives) | `check-layout.mjs` |
+| "Three tiers" (a spec within its budget, or its ceiling in `specs/over-budget.json`; a list that only shrinks) | `check-layout.mjs`, the list's shrinking with `--base <commit>`, the commit the push began at |
 
 These checks enforce layout. The remaining requirements below rely on review and the finish
 workflow; the layout gate does not establish that a requirement is implemented or that

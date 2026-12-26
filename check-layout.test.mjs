@@ -13,6 +13,8 @@ import {
   h2Headings,
   ideaStatusProblems,
   layoutProblems,
+  SPEC_BUDGET_BYTES,
+  specBudgetProblems,
 } from "./check-layout.mjs";
 
 const roots = [];
@@ -418,10 +420,91 @@ describe("ideaStatusProblems", () => {
   });
 });
 
+describe("a spec fits its budget", () => {
+  const spec = (bytes) => "x".repeat(bytes);
+  const over = SPEC_BUDGET_BYTES + 1;
+  const list = (entries) => `${JSON.stringify(entries, null, 2)}\n`;
+
+  it("accepts a tree with no specs, and specs at the budget or under it", () => {
+    assert.deepEqual(specBudgetProblems(tree(["README.md"])), []);
+    assert.deepEqual(specBudgetProblems(tree({ "specs/a.md": spec(SPEC_BUDGET_BYTES), "specs/app/b.md": "# B\n", "specs/c/c.md": "# C\n" })), []);
+  });
+  it("refuses a spec over the budget, in a product or a spec's directory too, and counts no attachment", () => {
+    const problems = specBudgetProblems(tree({ "specs/a.md": spec(over), "specs/app/b.md": spec(over), "specs/app/c/c.md": spec(over), "specs/app/c/fixture.json": spec(over * 2) }));
+    assert.equal(problems.length, 3);
+    assert.match(problems[0], new RegExp(`^specs/a\\.md is ${over} bytes; METHOD\\.md, Three tiers: a spec is at most ${SPEC_BUDGET_BYTES} bytes`));
+    assert.match(problems[1], /^specs\/app\/b\.md is /);
+    assert.match(problems[2], /^specs\/app\/c\/c\.md is /);
+  });
+  it("holds a listed spec to the size listed for it", () => {
+    const files = { "specs/app/big.md": spec(90_000), "specs/over-budget.json": list({ "app/big.md": 90_000 }) };
+    assert.deepEqual(specBudgetProblems(tree(files)), []);
+    const grown = specBudgetProblems(tree({ ...files, "specs/app/big.md": spec(90_001) }));
+    assert.equal(grown.length, 1);
+    assert.match(grown[0], /^specs\/app\/big\.md is 90001 bytes, over the 90000 that specs\/over-budget\.json keeps for it; .*cut as much as the push adds/);
+    assert.deepEqual(specBudgetProblems(tree({ ...files, "specs/app/big.md": spec(70_000) })), [], "a listed spec may shrink under its ceiling");
+  });
+  it("asks for the line of a spec that fits the budget, or is gone, to be removed", () => {
+    const fits = specBudgetProblems(tree({ "specs/a.md": spec(SPEC_BUDGET_BYTES), "specs/over-budget.json": list({ "a.md": 90_000, "gone.md": 70_000 }) }));
+    assert.equal(fits.length, 2);
+    assert.match(fits[0], /^specs\/a\.md is 60000 bytes, within the budget; remove its line from specs\/over-budget\.json/);
+    assert.match(fits[1], /^specs\/gone\.md is listed in specs\/over-budget\.json and is no spec; remove its line/);
+  });
+  it("refuses a list that grew or a ceiling that rose since the push began, and lets one be made where there was none", () => {
+    const root = tree({ "specs/a.md": spec(80_000), "specs/b.md": spec(70_000), "specs/over-budget.json": list({ "a.md": 80_000, "b.md": 70_000 }) });
+    assert.deepEqual(specBudgetProblems(root), []);
+    assert.deepEqual(specBudgetProblems(root, { before: null }), [], "the list is made when the rule is adopted");
+    assert.deepEqual(specBudgetProblems(root, { before: { "a.md": 80_000, "b.md": 75_000, "c.md": 90_000 } }), [], "a line may go and a ceiling may come down");
+    const problems = specBudgetProblems(root, { before: { "a.md": 79_000 } });
+    assert.equal(problems.length, 2);
+    assert.match(problems[0], /^specs\/over-budget\.json raises a\.md from 79000 to 80000; .*the list only shrinks/);
+    assert.match(problems[1], /^specs\/over-budget\.json lists b\.md, which it did not when the push began; .*the list only shrinks/);
+  });
+  it("refuses a list that is not spec paths and sizes", () => {
+    for (const text of ["not json", "[]", '{"a.md": "big"}', '{"a.md": -1}', '{"../a.md": 70000}', "null"]) {
+      const problems = specBudgetProblems(tree({ "specs/a.md": "# A\n", "specs/over-budget.json": text }));
+      assert.equal(problems.length, 1, text);
+      assert.match(problems[0], /^specs\/over-budget\.json is not a JSON object of a spec's path under specs\/ to its size in bytes/);
+    }
+  });
+  it("reads the list as it stood at a commit, from git, and says so when git cannot", () => {
+    const root = tree({ "specs/a.md": spec(80_000), "README.md": "x\n" });
+    const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-q", "-m", "a spec over the budget");
+    const none = git("rev-parse", "HEAD");
+    writeFileSync(join(root, "specs", "over-budget.json"), list({ "a.md": 80_000 }));
+    git("add", "-A");
+    git("commit", "-q", "-m", "the list");
+    const listed = git("rev-parse", "HEAD");
+    assert.deepEqual(layoutProblems(root, { base: none }), [], "no list at the base: this push makes it");
+    assert.deepEqual(layoutProblems(root, { base: listed }), []);
+    writeFileSync(join(root, "specs", "a.md"), spec(85_000));
+    writeFileSync(join(root, "specs", "over-budget.json"), list({ "a.md": 85_000 }));
+    const raised = layoutProblems(root, { base: listed });
+    assert.equal(raised.length, 1);
+    assert.match(raised[0], /^specs\/over-budget\.json raises a\.md from 80000 to 85000/);
+    const unknown = layoutProblems(root, { base: "0123456789abcdef0123456789abcdef01234567" });
+    assert.equal(unknown.length, 1);
+    assert.match(unknown[0], /^specs\/over-budget\.json: git could not read the list as it stood at 0123456789ab/);
+    const cli = (...args) => {
+      try { return execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "check-layout.mjs"), root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (error) { return error.stderr; }
+    };
+    assert.match(cli("--base", listed), /^check-layout: specs\/over-budget\.json raises a\.md from 80000 to 85000/);
+    assert.match(cli(), /^check-layout: ok/);
+  });
+});
+
 describe("layoutProblems", () => {
   it("is the union of the three checks", () => {
     const root = tree({ "changes/archive/x/x.md": change, "changes/y.md": "## Why\n", "ideas/z.md": "# Z\n" });
     assert.equal(layoutProblems(root).length, 3);
+  });
+  it("holds the specs to their budget too", () => {
+    const problems = layoutProblems(tree({ "specs/a.md": "x".repeat(SPEC_BUDGET_BYTES + 1) }));
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /^specs\/a\.md is /);
   });
   it("passes the example product and the migrated tree in this repository", () => {
     const here = dirname(fileURLToPath(import.meta.url));

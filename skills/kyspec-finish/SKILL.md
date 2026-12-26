@@ -37,8 +37,9 @@ from the change, pointer line and all; the compacting commits' messages name its
 need it. Each decision still under Decisions that governs the code moves into
 the owning spec's `## Design notes` (added
 as the spec's last section when it has none) as `D-<capability>-N`, the next free N in that
-spec, with its rationale and the alternative it rejected. An override of prior art names the
-D-id, requirement or principle it amends. A decision that only governed the work (sequencing, a
+spec, with its rationale and the alternative it rejected. An override of a decision the spec
+holds rewrites that note under its id, so one note says what holds (method #3); an override of
+a requirement or a principle names it. A decision that only governed the work (sequencing, a
 spike) is dropped. Then grep the repository for the change's path and its bare name
 (`changes/<name>`, `<name>`) and repoint every code comment, test or doc citing it to the D-id
 or the spec section. Never edit a file whose bytes are pinned once applied or published, such as

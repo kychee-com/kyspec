@@ -287,7 +287,7 @@
           <p>Brainstorm, plan, implement, verify, finish: one short page each, no templates fetched
           at run time, no artifact graph. <code>check-layout.mjs</code> checks the structure of
           changes and ideas in CI, including the rule against archived or date-prefixed
-          changes.</p>
+          changes, and holds each spec to its budget of 60 KB.</p>
         </div>
       </div>
       <p class="note">
@@ -434,7 +434,7 @@ cp -r /tmp/kyspec/skills/kyspec-{brainstorm,plan,implement,verify,finish,waiting
 - **Person acts:** `phone` (the product owner's phone with the app installed: per-sitting), `store-console` (the app store's console: per-sitting), and what each needs done there.</code></pre></li>
         <li><strong>Add the layout check (recommended).</strong> Run <code>node check-layout.mjs</code>
           in CI. It checks the structure of changes and ideas, including the rule against archived
-          or date-prefixed changes. Reviewers and the finish workflow assess the requirements and
+          or date-prefixed changes, and holds each spec to its budget of 60 KB. Reviewers and the finish workflow assess the requirements and
           evidence.</li>
         <li><strong>Start the work.</strong> Invoke <code>kyspec-brainstorm</code> for an idea, or ask
           your agent to use Kyspec to implement a named issue. The skills carry the work through

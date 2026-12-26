@@ -28,7 +28,8 @@ Two files and six skills, four lines, run from the repository root:
    takes skills/kyspec-migrate, for one run.
 3. check-layout.mjs is the layout gate (dependency-free Node.js). Run
    `node check-layout.mjs` in CI; it checks the structure of changes and
-   ideas, including the rule against archived or date-prefixed changes.
+   ideas, including the rule against archived or date-prefixed changes,
+   and holds each spec to its budget of 60 KB.
 4. Add a `## Method declarations` section to AGENTS.md naming what the
    skills cannot know: the principles document, the release skills, the
    surface review, the coordination room, the verifier identities, the person

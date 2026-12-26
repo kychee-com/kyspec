@@ -106,7 +106,7 @@ These are example declarations, not bundled release or review skills. Omit decla
 
 ### 3. Add the layout check (recommended)
 
-Copy `check-layout.mjs` and run `node check-layout.mjs` in CI. It checks the structure of changes and ideas, including the rule against archived or date-prefixed changes. Reviewers and the finish workflow assess the requirements and evidence.
+Copy `check-layout.mjs` and run `node check-layout.mjs` in CI. It checks the structure of changes and ideas, including the rule against archived or date-prefixed changes, and holds each spec to its budget of 60 KB. Reviewers and the finish workflow assess the requirements and evidence.
 
 ### 4. Start the work
 

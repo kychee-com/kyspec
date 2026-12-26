@@ -23,7 +23,10 @@ no-change-file line (method "A change"), just do the work. Read the whole change
    Specs with one line, `→ in <spec path>`. A decision that governs the code the task lands
    moves the same way (method #3): into the owning spec's `## Design notes` as
    `D-<capability>-N`, next free N, rationale and rejected alternative kept, the code citing
-   the D-id, and one line left under Decisions, `D<n> → D-<capability>-N in <spec path>`. Tick
+   the D-id, and one line left under Decisions, `D<n> → D-<capability>-N in <spec path>`. A
+   decision the task changes is rewritten under its own id, never amended by a second note,
+   and a fix that chooses nothing adds no note. The spec keeps to its budget (method "Three
+   tiers"): cut what the system no longer does, never a requirement it still keeps. Tick
    the task with evidence (method #6): a count, a dated live check, `~~struck~~ not needed —
    D<n>`, `~~struck~~ moved — <where>`, or a commit SHA, recorded once it is on the main branch
    (a commit cannot name itself, and a rebase rewrites SHAs). A task blocked outside the work

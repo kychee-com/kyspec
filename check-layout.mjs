@@ -16,13 +16,20 @@
 //   - an idea whose first line is not `status: seed | explored | parked |
 //     rejected | adopted` (METHOD.md "Three tiers")
 //
+// Under specs/ it refuses:
+//   - a spec over the budget that specs/over-budget.json does not list, a listed
+//     spec over the size listed for it, a line of that list no longer needed,
+//     and, read against a commit (--base), a list that grew (METHOD.md "Three
+//     tiers")
+//
 // A directory directly under changes/ or ideas/ that is not a change directory
 // (it holds no <name>.md of its own name) is a product directory (METHOD.md
 // "Products"), and its entries are read the same way, one level down.
 //
-// Run: node check-layout.mjs [<repository root>]   (exit 1 on any problem)
+// Run: node check-layout.mjs [<repository root>] [--base <commit>]   (exit 1 on any problem)
+// With --base, the commit a push began at, the budget's list may not have grown since it.
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -38,6 +45,10 @@ export const CHANGE_SECTIONS = Object.freeze([
 
 export const IDEA_STATUSES = Object.freeze(["seed", "explored", "parked", "rejected", "adopted"]);
 
+// A spec is read whole by the session that works on its capability (METHOD.md "Three tiers").
+export const SPEC_BUDGET_BYTES = 60_000;
+const BUDGET_LIST = "specs/over-budget.json";
+
 const DATE_PREFIX = /^\d{4}-\d{2}-\d{2}-/;
 
 const RULE = Object.freeze({
@@ -51,6 +62,9 @@ const RULE = Object.freeze({
   ideaWaiting:
     "METHOD.md, Three tiers: an open question only a person can answer is a list item that opens with `(waiting: <name> [on <act>] — <question>)`; missing access is never a wait",
   text: "METHOD.md, A change: a change or an idea is plain text, its lines ending in LF or CRLF, so a grep reads every line",
+  budget: `METHOD.md, Three tiers: a spec is at most ${SPEC_BUDGET_BYTES} bytes (60 KB), so a session reads the whole of it: say what the system does now, leave to git what it did, or divide the capability`,
+  ceiling: `METHOD.md, Three tiers: a spec over the budget keeps the size listed for it as its ceiling: cut as much as the push adds (a decision another one changed, what a fix found), never a requirement the system keeps`,
+  list: `METHOD.md, Three tiers: ${BUDGET_LIST} holds the specs that were over the budget when the rule came, each with its size, and the list only shrinks`,
   checkout:
     "METHOD.md, A change: what is under changes/ and ideas/ is committed as it is checked out, no symlink, no working-tree-encoding or filter attribute, no submodule, and git able to say so, so a grep of the repository reads what the gate reads",
 });
@@ -473,13 +487,93 @@ function gitStoreProblems(root, files) {
   return problems;
 }
 
-export function layoutProblems(root = ".") {
-  return [...checkoutProblems(root), ...changeTreeProblems(root), ...changeFileProblems(root), ...ideaStatusProblems(root)];
+/** The budget's list as an object of path to bytes, or null when the text is not one. */
+function budgetList(text) {
+  let list;
+  try {
+    list = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!list || typeof list !== "object" || Array.isArray(list)) return null;
+  const sound = Object.entries(list).every(([path, bytes]) => /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$)).+\.md$/.test(path) && Number.isInteger(bytes) && bytes > 0);
+  return sound ? list : null;
+}
+
+/**
+ * Every markdown file under specs/ against the budget (METHOD.md "Three tiers"). `before` is the
+ * list as it stood when the push began: an object, null when there was no list (the push that
+ * adopts the rule makes it), or left out when nothing says (a run by hand).
+ */
+export function specBudgetProblems(root = ".", { before } = {}) {
+  const specs = join(root, "specs");
+  if (!existsSync(specs)) return [];
+  const listed = existsSync(join(root, BUDGET_LIST));
+  const list = listed ? budgetList(readFileSync(join(root, BUDGET_LIST), "utf8")) : {};
+  if (!list) return [`${BUDGET_LIST} is not a JSON object of a spec's path under specs/ to its size in bytes; ${RULE.list}.`];
+  const problems = [];
+  const seen = new Set();
+  for (const [path, abs] of allFiles(specs, "specs")) {
+    if (!path.endsWith(".md")) continue;
+    const key = path.slice("specs/".length);
+    const size = statSync(abs).size;
+    seen.add(key);
+    if (!(key in list)) {
+      if (size > SPEC_BUDGET_BYTES) problems.push(`${path} is ${size} bytes; ${RULE.budget}.`);
+    } else if (size <= SPEC_BUDGET_BYTES) {
+      problems.push(`${path} is ${size} bytes, within the budget; remove its line from ${BUDGET_LIST}; ${RULE.list}.`);
+    } else if (size > list[key]) {
+      problems.push(`${path} is ${size} bytes, over the ${list[key]} that ${BUDGET_LIST} keeps for it; ${RULE.ceiling}.`);
+    }
+  }
+  for (const key of Object.keys(list)) {
+    if (!seen.has(key)) problems.push(`specs/${key} is listed in ${BUDGET_LIST} and is no spec; remove its line; ${RULE.list}.`);
+  }
+  if (before) {
+    for (const [key, bytes] of Object.entries(list)) {
+      if (!(key in before)) problems.push(`${BUDGET_LIST} lists ${key}, which it did not when the push began; ${RULE.list}.`);
+      else if (bytes > before[key]) problems.push(`${BUDGET_LIST} raises ${key} from ${before[key]} to ${bytes}; ${RULE.list}.`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * The budget's list as it stood at a commit: { before } with an object, or null when that commit
+ * had no list; { problem } when git cannot say, so the gate fails and never passes unchecked.
+ */
+function budgetListAt(root, commit) {
+  const git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    git(["cat-file", "-e", `${commit}^{commit}`]);
+    if (!git(["ls-tree", "--name-only", commit, "--", BUDGET_LIST]).trim()) return { before: null };
+    const before = budgetList(git(["show", `${commit}:./${BUDGET_LIST}`]));
+    // A list that was unreadable then holds nothing to compare with.
+    return { before };
+  } catch (error) {
+    const why = String(error.stderr || error.message || error).split("\n").find((line) => line.trim()) ?? "no answer";
+    return { problem: `${BUDGET_LIST}: git could not read the list as it stood at ${commit.slice(0, 12)} (${why.trim()}); ${RULE.list}.` };
+  }
+}
+
+/** Every problem under root. `base` is the commit a push began at, for the one rule that compares with it. */
+export function layoutProblems(root = ".", { base } = {}) {
+  const then = base && existsSync(join(root, "specs")) ? budgetListAt(root, base) : {};
+  return [
+    ...checkoutProblems(root),
+    ...changeTreeProblems(root),
+    ...changeFileProblems(root),
+    ...ideaStatusProblems(root),
+    ...(then.problem ? [then.problem] : specBudgetProblems(root, "before" in then ? { before: then.before } : {})),
+  ];
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const root = process.argv[2] ?? ".";
-  const problems = layoutProblems(root);
+  const args = process.argv.slice(2);
+  const flag = args.indexOf("--base");
+  const base = flag === -1 ? undefined : args.splice(flag, 2)[1];
+  const root = args[0] ?? ".";
+  const problems = layoutProblems(root, { base });
   for (const problem of problems) process.stderr.write(`check-layout: ${problem}\n`);
   if (problems.length === 0) process.stdout.write(`check-layout: ok (${root})\n`);
   process.exit(problems.length === 0 ? 0 : 1);
