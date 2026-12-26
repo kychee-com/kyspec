@@ -29,7 +29,10 @@ Two files and six skills, four lines, run from the repository root:
 3. check-layout.mjs is the layout gate (dependency-free Node.js). Run
    `node check-layout.mjs` in CI; it checks the structure of changes and
    ideas, including the rule against archived or date-prefixed changes,
-   and holds each spec to its budget of 60 KB.
+   holds each spec to its budget of 60 KB, and refuses a citation in code
+   of a decision no spec holds (with `--base <commit>`, in the files
+   changed since that commit; `--frozen <path>` for files never edited
+   again, such as applied migrations).
 4. Add a `## Method declarations` section to AGENTS.md naming what the
    skills cannot know: the principles document, the release skills, the
    surface review, the coordination room, the verifier identities, the person

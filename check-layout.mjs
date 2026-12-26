@@ -22,15 +22,25 @@
 //     and, read against a commit (--base), a list that grew (METHOD.md "Three
 //     tiers")
 //
+// Outside specs/, changes/ and ideas/, in every file git lists, it refuses:
+//   - a decision cited as D-<capability>-<n> that no spec holds as a note, where
+//     that capability has notes; and, read against a commit (--base), a cited
+//     decision or a cited spec that was there at that commit and is gone
+//     (METHOD.md "Three tiers"). A push fails on the files it changed and on
+//     what it took out, and is warned of the rest. A file under a path given
+//     as --frozen is never edited again (an applied migration) and is not read.
+//
 // A directory directly under changes/ or ideas/ that is not a change directory
 // (it holds no <name>.md of its own name) is a product directory (METHOD.md
 // "Products"), and its entries are read the same way, one level down.
 //
-// Run: node check-layout.mjs [<repository root>] [--base <commit>]   (exit 1 on any problem)
-// With --base, the commit a push began at, the budget's list may not have grown since it.
+// Run: node check-layout.mjs [<repository root>] [--base <commit>] [--frozen <path>]…   (exit 1 on any problem)
+// With --base, the commit a push began at, the budget's list may not have grown since it, and a citation
+// that is not there fails in the files changed since it; without, every such citation is warned of.
+// With --frozen <path>, as often as there are such paths, the files under it are not read for citations.
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const CHANGE_SECTIONS = Object.freeze([
@@ -65,6 +75,8 @@ const RULE = Object.freeze({
   budget: `METHOD.md, Three tiers: a spec is at most ${SPEC_BUDGET_BYTES} bytes (60 KB), so a session reads the whole of it: say what the system does now, leave to git what it did, or divide the capability`,
   ceiling: `METHOD.md, Three tiers: a spec over the budget keeps the size listed for it as its ceiling: cut as much as the push adds (a decision another one changed, what a fix found), never a requirement the system keeps`,
   list: `METHOD.md, Three tiers: ${BUDGET_LIST} holds the specs that were over the budget when the rule came, each with its size, and the list only shrinks`,
+  cited:
+    "METHOD.md, Three tiers: a decision cited outside specs/, changes/ and ideas/ is a note in a spec, and no push takes out a decision or a spec that is cited there: take the citation out with it, or cite what says it now",
   checkout:
     "METHOD.md, A change: what is under changes/ and ideas/ is committed as it is checked out, no symlink, no working-tree-encoding or filter attribute, no submodule, and git able to say so, so a grep of the repository reads what the gate reads",
 });
@@ -556,8 +568,128 @@ function budgetListAt(root, commit) {
   }
 }
 
-/** Every problem under root. `base` is the commit a push began at, for the one rule that compares with it. */
-export function layoutProblems(root = ".", { base } = {}) {
+// A decision's id, as a note opens with it and as code cites it: D-<capability>-<n>.
+const ID = "D-[a-z0-9]+(-[a-z0-9]+)*-[0-9]+";
+const CITED_ID = /(?<![A-Za-z0-9-])D-([a-z0-9]+(?:-[a-z0-9]+)*)-\d+(?![A-Za-z0-9])/g;
+// A note: a list item or a heading that opens with the id, bold or not, in a page that is no change and no idea.
+const NOTE_LINE = `^[[:space:]]*([-*+] |#{1,6} )(\\*\\*)?${ID}`;
+const NOTE_ID = new RegExp(`^\\s*(?:[-*+] |#{1,6} )(?:\\*\\*)?(${ID})(?![A-Za-z0-9])`);
+// A spec's path from the repository's root, or up from the citing file; another tree's (vendor/specs/…) is not read.
+const CITED_SPEC = /(?<![\w/.-])((?:\.\.?\/)*)(specs\/[\w./-]*[\w-]\.md)(?![\w-])/g;
+const CITES = " cites what is not there: ";
+// A page of specs, changes or ideas, the repository's own or a tree's inside it (an example product).
+const TIER = /(?:^|\/)(?:specs|changes|ideas)\//;
+
+/** The file a citation problem is in, or null for any other problem: a push fails on it only when it changed that file. */
+export function citingFile(problem) {
+  const at = problem.indexOf(CITES);
+  return at > 0 ? problem.slice(0, at) : null;
+}
+
+/**
+ * Citations outside specs/, changes/ and ideas/ of what is not there (METHOD.md "Three tiers"), read
+ * from the files git lists (tracked, or not yet added and not ignored). A decision no spec holds as a
+ * note is one problem for each citing file; an id is read only when its capability has a note
+ * somewhere, so a test's own `D-fixture-1` is none. With `base`, the commit a push began at, what was
+ * there then and is gone is named too, a decision by the page that held it and a spec by its path:
+ * those problems are the push's own, whatever file cites them. A spec that never was a file is not
+ * read: code may cite the spec its open change is still to write. `frozen` is the paths whose files
+ * are never edited again, such as applied migrations: what one cites cannot be mended, so none is read.
+ */
+export function citationProblems(root = ".", { base, frozen = [] } = {}) {
+  if (!existsSync(join(root, ".git")) || !existsSync(join(root, "specs"))) return [];
+  const git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
+  const grep = (args) => {
+    try {
+      return git(["grep", "-I", "-z", ...args]);
+    } catch (error) {
+      if (error.status === 1) return ""; // no line matches
+      throw error;
+    }
+  };
+  // "<path>\0<line>" for each matching line; with a commit, "<commit>:<path>\0<line>".
+  const notesIn = (lines, strip = 0) => {
+    const notes = new Map();
+    for (const record of lines.split("\n")) {
+      const cut = record.indexOf("\0");
+      const page = cut === -1 ? "" : record.slice(strip, cut);
+      const id = cut === -1 || /(?:^|\/)(?:changes|ideas)\//.test(page) ? null : NOTE_ID.exec(record.slice(cut + 1))?.[1];
+      if (id && !notes.has(id)) notes.set(id, page);
+    }
+    return notes;
+  };
+  let held, cited;
+  try {
+    held = notesIn(grep(["--untracked", "-E", "-e", NOTE_LINE, "--", "*.md"]));
+    cited = grep(["--untracked", "-n", "-E", "-e", ID, "-e", "specs/[A-Za-z0-9._/-]+\\.md", "--", "."]);
+  } catch (error) {
+    const why = String(error.stderr || error.message || error).split("\n").find((line) => line.trim()) ?? "no answer";
+    return [`git could not list what cites a decision or a spec (${why.trim()}); ${RULE.cited}.`];
+  }
+  const capabilities = new Set([...held.keys()].map((id) => id.replace(/-\d+$/, "")));
+  const unread = (file) => TIER.test(file) || frozen.some((path) => file === path || file.startsWith(path.replace(/\/*$/, "/")));
+  const missing = new Map(); // a citing file -> the ids it cites that no spec holds, in the order met
+  const citedBy = new Map(); // an id no spec holds, or a spec that is no file -> the files that cite it
+  const cite = (what, file) => {
+    if (!citedBy.has(what)) citedBy.set(what, new Set());
+    citedBy.get(what).add(file);
+  };
+  for (const record of cited.split("\n")) {
+    const [file, , ...rest] = record.split("\0");
+    if (rest.length === 0 || unread(file)) continue;
+    const line = rest.join("\0");
+    for (const [id] of line.matchAll(CITED_ID)) {
+      if (held.has(id) || !capabilities.has(id.replace(/-\d+$/, ""))) continue;
+      if (!missing.has(file)) missing.set(file, []);
+      if (!missing.get(file).includes(id)) missing.get(file).push(id);
+      cite(id, file);
+    }
+    for (const [, up, spec] of line.matchAll(CITED_SPEC)) {
+      const path = up ? normalize(join(dirname(file), up, spec)) : spec;
+      if (path.startsWith("specs/") && !(existsSync(join(root, path)) && statSync(join(root, path)).isFile())) cite(path, file);
+    }
+  }
+  const by = (what) => {
+    const files = [...citedBy.get(what)].sort();
+    return files.slice(0, 5).join(", ") + (files.length > 5 ? ` and ${files.length - 5} more` : "");
+  };
+  const problems = [];
+  if (base) {
+    try {
+      const before = notesIn(grep(["-E", "-e", NOTE_LINE, base, "--", "*.md"]), base.length + 1);
+      const taken = new Map(); // the page that held a note when the push began -> the cited ids it lost
+      for (const [id, page] of before) {
+        if (held.has(id) || !citedBy.has(id)) continue;
+        if (!taken.has(page)) taken.set(page, []);
+        taken.get(page).push(id);
+      }
+      for (const page of [...taken.keys()].sort()) {
+        problems.push(`${page} no longer holds ${taken.get(page).map((id) => `${id} (cited in ${by(id)})`).join(", ")}; ${RULE.cited}.`);
+      }
+      const specsThen = new Set(git(["ls-tree", "-r", "-z", "--name-only", base, "--", "specs"]).split("\0"));
+      for (const spec of [...citedBy.keys()].filter((what) => specsThen.has(what)).sort()) {
+        problems.push(`${spec} is gone, and is cited in ${by(spec)}; ${RULE.cited}.`);
+      }
+    } catch {
+      // A commit git cannot read is the budget rule's to report; nothing is compared here.
+    }
+  }
+  for (const file of [...missing.keys()].sort()) problems.push(`${file}${CITES}${missing.get(file).join(", ")}; ${RULE.cited}.`);
+  return problems;
+}
+
+/** The files changed since a commit, in the checkout or not yet added, or null when git cannot say. */
+function changedSince(root, commit) {
+  const git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    return new Set([...git(["diff", "--name-only", "-z", commit, "--"]).split("\0"), ...git(["ls-files", "--others", "--exclude-standard", "-z"]).split("\0")].filter(Boolean));
+  } catch {
+    return null;
+  }
+}
+
+/** Every problem under root. `base` is the commit a push began at, for the rules that compare with it; `frozen`, the paths never edited again. */
+export function layoutProblems(root = ".", { base, frozen } = {}) {
   const then = base && existsSync(join(root, "specs")) ? budgetListAt(root, base) : {};
   return [
     ...checkoutProblems(root),
@@ -565,6 +697,7 @@ export function layoutProblems(root = ".", { base } = {}) {
     ...changeFileProblems(root),
     ...ideaStatusProblems(root),
     ...(then.problem ? [then.problem] : specBudgetProblems(root, "before" in then ? { before: then.before } : {})),
+    ...citationProblems(root, { base, frozen }),
   ];
 }
 
@@ -572,8 +705,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const args = process.argv.slice(2);
   const flag = args.indexOf("--base");
   const base = flag === -1 ? undefined : args.splice(flag, 2)[1];
+  const frozen = [];
+  for (let at = args.indexOf("--frozen"); at !== -1; at = args.indexOf("--frozen")) frozen.push(...args.splice(at, 2).slice(1));
   const root = args[0] ?? ".";
-  const problems = layoutProblems(root, { base });
+  // A citation that is not there fails in a file changed since the base, and is warned of anywhere else.
+  const changed = base ? changedSince(root, base) : null;
+  const problems = [];
+  const warned = [];
+  for (const problem of layoutProblems(root, { base, frozen })) {
+    const file = citingFile(problem);
+    (file !== null && !changed?.has(file) ? warned : problems).push(problem);
+  }
+  const why = base ? "in a file this push did not change" : "with no push to read (--base <commit>)";
+  for (const problem of warned.slice(0, 20)) process.stdout.write(`check-layout: not failed, ${why}: ${problem}\n`);
+  const more = warned.length - 20;
+  if (more > 0) process.stdout.write(`check-layout: not failed, ${why}: ${more} more ${more === 1 ? "file cites" : "files cite"} what is not there\n`);
   for (const problem of problems) process.stderr.write(`check-layout: ${problem}\n`);
   if (problems.length === 0) process.stdout.write(`check-layout: ok (${root})\n`);
   process.exit(problems.length === 0 ? 0 : 1);

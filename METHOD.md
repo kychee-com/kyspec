@@ -90,6 +90,12 @@ A decision is rewritten where it stands (principle 3). A change that alters a de
 spec holds rewrites that note under its id, and adds no note that amends another. A commit
 that fixes a fault and chooses nothing writes no note.
 
+A citation points at what is there. A decision cited outside `specs/`, `changes/` and
+`ideas/` is a note in a spec, and the push that deletes a decision or a spec takes out every
+citation of it there, or points the citation at what says it now. A file that is never edited
+again, such as an applied migration, keeps what it cites: the layout gate is told its path
+and does not read it.
+
 A spec is at most 60 KB (60,000 bytes), so a session reads the whole of it before changing
 the capability. A spec that would pass the budget is cut to what the system does now, or its
 capability is divided in two. A spec already over the budget when a repository adopts the
@@ -409,6 +415,7 @@ cites the section it enforces.
 | "Finishing a change" (no archive directory, no date-prefixed change) | `check-layout.mjs` |
 | "Three tiers" (an idea's first line is its status; a waiting marker opening a list item has the form "A change" gives) | `check-layout.mjs` |
 | "Three tiers" (a spec within its budget, or its ceiling in `specs/over-budget.json`; a list that only shrinks) | `check-layout.mjs`, the list's shrinking with `--base <commit>`, the commit the push began at |
+| "Three tiers" (a decision cited outside `specs/`, `changes/` and `ideas/` is a note in a spec; no push takes out a decision or a spec that is cited there) | `check-layout.mjs`, in a checkout of a git repository: with `--base <commit>` it fails on the files changed since that commit and on what was taken out since it, and warns of the rest; `--frozen <path>` names files never edited again |
 
 These checks enforce layout. The remaining requirements below rely on review and the finish
 workflow; the layout gate does not establish that a requirement is implemented or that

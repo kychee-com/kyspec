@@ -10,6 +10,8 @@ import {
   CHANGE_SECTIONS,
   changeFileProblems,
   changeTreeProblems,
+  citationProblems,
+  citingFile,
   h2Headings,
   ideaStatusProblems,
   layoutProblems,
@@ -573,5 +575,121 @@ describe("git can say how changes/ and ideas/ are stored, and they are stored as
     const problems = layoutProblems(root);
     assert.ok(problems.some((p) => /^changes\/foo\.md has working-tree-encoding UTF-16LE-BOM/.test(p)), problems.join("\n"));
     assert.ok(!problems.some((p) => /git could not say/.test(p)), problems.join("\n"));
+  });
+});
+
+describe("a cited decision exists", () => {
+  const notes = (...ids) => `# A\n\n## Design notes\n\n${ids.map((id) => `- **${id}. A choice.** Why. Rejects: the other.\n`).join("")}`;
+  /** A repository of these files, committed, with git to run in it. */
+  const repo = (files) => {
+    const root = tree(files);
+    const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-q", "-m", "first");
+    return { root, git };
+  };
+  const cli = (root, ...args) => {
+    const file = join(dirname(fileURLToPath(import.meta.url)), "check-layout.mjs");
+    try {
+      return { code: 0, out: execFileSync(process.execPath, [file, root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }), err: "" };
+    } catch (error) {
+      return { code: error.status, out: error.stdout, err: error.stderr };
+    }
+  };
+
+  it("reads nothing where there are no specs, or no repository to list the files of", () => {
+    assert.deepEqual(citationProblems(tree({ "src/a.js": "// D-a-9\n" })), []);
+    assert.deepEqual(citationProblems(tree({ "specs/a.md": notes("D-a-1"), "src/a.js": "// D-a-9, specs/gone.md\n" })), []);
+  });
+  it("refuses a cited decision that no spec holds", () => {
+    const { root } = repo({
+      "specs/a.md": notes("D-a-1"),
+      "specs/app/b.md": "# B\n\n### D-b-1: a note under a heading\n\nWhy.\n",
+      "docs/principles.md": "- **D-method-3. A note in a page of principles.** Why.\n",
+      "src/fine.js": "// D-a-1 and D-b-1, D-method-3 (specs/a.md, ../specs/app/b.md)\n",
+      "src/gone.js": "// why: D-a-2, and D-a-1's reason\nconst x = 1; // D-a-2 again, D-b-7 to D-b-9\n",
+    });
+    const problems = citationProblems(root);
+    assert.deepEqual(problems.map((p) => p.split(";")[0]), ["src/gone.js cites what is not there: D-a-2, D-b-7, D-b-9"]);
+    assert.match(problems[0], /; METHOD\.md, Three tiers: a decision cited outside specs\/, changes\/ and ideas\/ is a note in a spec/);
+    assert.deepEqual(problems.map(citingFile), ["src/gone.js"]);
+    assert.equal(citingFile("specs/a.md is 70000 bytes; METHOD.md, Three tiers"), null);
+  });
+  it("reads no citation in a spec, a change or an idea, no id of a capability that has no note, and no spec that never was a file", () => {
+    const { root } = repo({
+      "specs/a.md": `${notes("D-a-1")}\nSee D-a-7 and specs/old.md.\n`,
+      "changes/x.md": "D-a-8, specs/planned.md\n\n- **D-a-8. A decision still in its change.**\n",
+      "ideas/y.md": "status: seed\n\nD-a-9\n",
+      "examples/shop/specs/cart.md": notes("D-cart-1"),
+      "examples/shop/changes/z.md": "D-cart-2\n",
+      "src/a.js": "// D-fixture-1 is a test's own string, ID-a-5 and D-a-1x are no ids, vendor/specs/x.md is another tree's\n// specs/planned.md is the spec an open change is still to write\n",
+    });
+    assert.deepEqual(citationProblems(root), []);
+    assert.deepEqual(citationProblems(root, { base: "HEAD" }), []);
+    writeFileSync(join(root, "src", "a.js"), "// D-a-8\n");
+    assert.deepEqual(citationProblems(root).map((p) => p.split(";")[0]), ["src/a.js cites what is not there: D-a-8"], "a note in a change is none");
+  });
+  it("reads a file not yet added, and leaves out what git ignores", () => {
+    const { root } = repo({ "specs/a.md": notes("D-a-1"), ".gitignore": "build/\n" });
+    mkdirSync(join(root, "build"));
+    writeFileSync(join(root, "build", "out.js"), "// D-a-2\n");
+    writeFileSync(join(root, "new.js"), "// D-a-3\n");
+    assert.deepEqual(citationProblems(root).map((p) => p.split(";")[0]), ["new.js cites what is not there: D-a-3"]);
+  });
+  it("names the spec a push took a cited decision out of", () => {
+    const { root, git } = repo({ "specs/a.md": notes("D-a-1", "D-a-2", "D-a-3"), "src/a.js": "// D-a-2\n", "src/b.js": "// D-a-2, D-a-3\n" });
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(join(root, "specs", "a.md"), notes("D-a-1"));
+    const problems = citationProblems(root, { base });
+    assert.deepEqual(problems.map((p) => p.split(";")[0]), [
+      "specs/a.md no longer holds D-a-2 (cited in src/a.js, src/b.js), D-a-3 (cited in src/b.js)",
+      "src/a.js cites what is not there: D-a-2",
+      "src/b.js cites what is not there: D-a-2, D-a-3",
+    ]);
+    assert.equal(citingFile(problems[0]), null);
+    assert.ok(layoutProblems(root, { base }).includes(problems[0]));
+  });
+  it("reads no file under a path that is never edited again", () => {
+    const { root, git } = repo({ "specs/a.md": notes("D-a-1", "D-a-2"), "db/migrations/001.sql": "-- D-a-2, D-a-7\n", "db/migrations.js": "// D-a-8\n", "src/a.js": "// D-a-9\n" });
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(join(root, "specs", "a.md"), notes("D-a-1"));
+    for (const frozen of [["db/migrations"], ["db/migrations/"]]) {
+      assert.deepEqual(citationProblems(root, { base, frozen }).map((p) => p.split(";")[0]), [
+        "db/migrations.js cites what is not there: D-a-8",
+        "src/a.js cites what is not there: D-a-9",
+      ]);
+    }
+    const run = cli(root, "--frozen", "db/migrations", "--base", base, "--frozen", "src");
+    assert.equal(run.code, 0, run.err);
+    assert.match(run.out, /not failed, in a file this push did not change: db\/migrations\.js cites/);
+    assert.doesNotMatch(run.out, /001\.sql|src\/a\.js/);
+  });
+  it("names a cited spec a push took away, from the root or up from the citing file", () => {
+    const { root, git } = repo({ "specs/a.md": notes("D-a-1"), "specs/app/b.md": "# B\n", "src/a.js": "// specs/app/b.md\n", "docs/deep/b.md": "[b](../../specs/app/b.md), specs/a.md\n" });
+    const base = git("rev-parse", "HEAD");
+    assert.deepEqual(citationProblems(root, { base }), []);
+    rmSync(join(root, "specs", "app", "b.md"));
+    assert.deepEqual(citationProblems(root), [], "with no commit to read against, nothing says it ever was a file");
+    assert.deepEqual(citationProblems(root, { base }).map((p) => p.split(";")[0]), ["specs/app/b.md is gone, and is cited in docs/deep/b.md, src/a.js"]);
+  });
+  it("fails a push on the files it changed and on a decision it took out, and warns of the rest", () => {
+    const { root, git } = repo({ "specs/a.md": notes("D-a-1"), "src/old.js": "// D-a-5\n", "src/kept.js": "// D-a-1\n" });
+    const base = git("rev-parse", "HEAD");
+    const untouched = cli(root, "--base", base);
+    assert.equal(untouched.code, 0, untouched.err);
+    assert.match(untouched.out, /^check-layout: not failed, in a file this push did not change: src\/old\.js cites what is not there: D-a-5/m);
+    assert.match(untouched.out, /^check-layout: ok/m);
+    assert.equal(cli(root).code, 0, "with no push to read, a citation is warned of");
+    writeFileSync(join(root, "src", "kept.js"), "// D-a-1, D-a-6\n");
+    const changed = cli(root, "--base", base);
+    assert.equal(changed.code, 1);
+    assert.match(changed.err, /^check-layout: src\/kept\.js cites what is not there: D-a-6/m);
+    assert.doesNotMatch(changed.err, /src\/old\.js/);
+    writeFileSync(join(root, "src", "kept.js"), "// D-a-1\n");
+    writeFileSync(join(root, "specs", "a.md"), notes("D-a-9"));
+    const removed = cli(root, "--base", base);
+    assert.equal(removed.code, 1);
+    assert.match(removed.err, /^check-layout: specs\/a\.md no longer holds D-a-1 \(cited in src\/kept\.js\)/m);
   });
 });

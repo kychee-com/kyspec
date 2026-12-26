@@ -155,7 +155,7 @@ The method depends on doing that transfer properly. The finish workflow and the 
 
 ### Does CI enforce the entire method?
 
-The bundled `check-layout.mjs` enforces layout: the permitted change shape and sections, idea status lines, the rules against archives and date-prefixed changes, and each spec's budget of 60 KB.
+The bundled `check-layout.mjs` enforces layout: the permitted change shape and sections, idea status lines, the rules against archives and date-prefixed changes, each spec's budget of 60 KB, and that a decision cited in code is a note in a spec.
 
 The reviewer and the finish workflow judge whether requirements are implemented, evidence is adequate, and continuing decisions have been preserved. A layout check cannot by itself establish those facts.
 
